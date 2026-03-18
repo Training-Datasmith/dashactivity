@@ -1,4 +1,6 @@
 <?php
+
+declare(strict_types=1);
 /**
  * Copyright since 2007 PrestaShop SA and Contributors
  * PrestaShop is an International Registered Trademark & Property of PrestaShop SA
@@ -140,7 +142,8 @@ class dashactivity extends Module
         }
 
         $visits = $unique_visitors = 0;
-        $row = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getRow('
+        $row = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getRow(
+            '
             SELECT COUNT(*) as visits, COUNT(DISTINCT `id_guest`) as unique_visitors
             FROM `' . _DB_PREFIX_ . 'connections`
             WHERE `date_add` BETWEEN "' . pSQL($params['date_from']) . '" AND "' . pSQL($params['date_to']) . '"
@@ -178,7 +181,8 @@ class dashactivity extends Module
         Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->executeS($sql);
         $online_visitor = Db::getInstance()->NumRows();
 
-        $pending_orders = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue('
+        $pending_orders = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue(
+            '
 			SELECT COUNT(*)
 			FROM `' . _DB_PREFIX_ . 'orders` o
 			LEFT JOIN `' . _DB_PREFIX_ . 'order_state` os ON (o.current_state = os.id_order_state)
@@ -186,7 +190,8 @@ class dashactivity extends Module
 			' . Shop::addSqlRestriction(Shop::SHARE_ORDER)
         );
 
-        $abandoned_cart = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue('
+        $abandoned_cart = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue(
+            '
 			SELECT COUNT(*)
 			FROM `' . _DB_PREFIX_ . 'cart`
 			WHERE `date_upd` BETWEEN "' . pSQL(date('Y-m-d H:i:s', strtotime('-' . (int) Configuration::get('DASHACTIVITY_CART_ABANDONED_MAX') . ' MIN'))) . '" AND "' . pSQL(date('Y-m-d H:i:s', strtotime('-' . (int) Configuration::get('DASHACTIVITY_CART_ABANDONED_MIN') . ' MIN'))) . '"
@@ -194,7 +199,8 @@ class dashactivity extends Module
 			' . Shop::addSqlRestriction(Shop::SHARE_ORDER)
         );
 
-        $return_exchanges = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue('
+        $return_exchanges = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue(
+            '
 			SELECT COUNT(*)
 			FROM `' . _DB_PREFIX_ . 'orders` o
 			LEFT JOIN `' . _DB_PREFIX_ . 'order_return` or2 ON o.id_order = or2.id_order
@@ -202,7 +208,8 @@ class dashactivity extends Module
 			' . Shop::addSqlRestriction(Shop::SHARE_ORDER, 'o')
         );
 
-        $products_out_of_stock = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue('
+        $products_out_of_stock = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue(
+            '
 			SELECT SUM(IF(IFNULL(stock.quantity, 0) > 0, 0, 1))
 			FROM `' . _DB_PREFIX_ . 'product` p
 			' . Shop::addSqlAssociation('product', 'p') . '
@@ -213,28 +220,32 @@ class dashactivity extends Module
 
         $new_messages = AdminStatsController::getPendingMessages();
 
-        $active_shopping_cart = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue('
+        $active_shopping_cart = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue(
+            '
 			SELECT COUNT(*)
 			FROM `' . _DB_PREFIX_ . 'cart`
 			WHERE date_upd > "' . pSQL(date('Y-m-d H:i:s', strtotime('-' . (int) Configuration::get('DASHACTIVITY_CART_ACTIVE') . ' MIN'))) . '"
 			' . Shop::addSqlRestriction(Shop::SHARE_ORDER)
         );
 
-        $new_customers = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue('
+        $new_customers = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue(
+            '
 			SELECT COUNT(*)
 			FROM `' . _DB_PREFIX_ . 'customer`
 			WHERE `date_add` BETWEEN "' . pSQL($params['date_from']) . '" AND "' . pSQL($params['date_to']) . '"
 			' . Shop::addSqlRestriction(Shop::SHARE_ORDER)
         );
 
-        $new_registrations = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue('
+        $new_registrations = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue(
+            '
 			SELECT COUNT(*)
 			FROM `' . _DB_PREFIX_ . 'customer`
 			WHERE `newsletter_date_add` BETWEEN "' . pSQL($params['date_from']) . '" AND "' . pSQL($params['date_to']) . '"
 			AND newsletter = 1
 			' . Shop::addSqlRestriction(Shop::SHARE_ORDER)
         );
-        $total_suscribers = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue('
+        $total_suscribers = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue(
+            '
 			SELECT COUNT(*)
 			FROM `' . _DB_PREFIX_ . 'customer`
 			WHERE newsletter = 1
@@ -243,7 +254,8 @@ class dashactivity extends Module
 
         $product_reviews = 0;
         if (Module::isInstalled('productcomments')) {
-            $product_reviews += Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue('
+            $product_reviews += Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue(
+                '
 				SELECT COUNT(*)
 				FROM `' . _DB_PREFIX_ . 'product_comment` pc
 				LEFT JOIN `' . _DB_PREFIX_ . 'product` p ON (pc.id_product = p.id_product)
@@ -311,7 +323,8 @@ class dashactivity extends Module
         $direct_link = $this->trans('Direct link', [], 'Admin.Orderscustomers.Notification');
         $websites = [$direct_link => 0];
 
-        $result = Db::getInstance()->ExecuteS('
+        $result = Db::getInstance()->ExecuteS(
+            '
             SELECT http_referer
             FROM ' . _DB_PREFIX_ . 'connections
             WHERE date_add BETWEEN "' . pSQL($date_from) . '" AND "' . pSQL($date_to) . '"
