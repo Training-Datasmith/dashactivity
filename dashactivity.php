@@ -149,7 +149,8 @@ class dashactivity extends Module
             WHERE `date_add` BETWEEN "' . pSQL($params['date_from']) . '" AND "' . pSQL($params['date_to']) . '"
             ' . Shop::addSqlRestriction(false)
         );
-        extract($row);
+        $visits = (int) ($row['visits'] ?? 0);
+        $unique_visitors = (int) ($row['unique_visitors'] ?? 0);
 
         if ($maintenance_ips = Configuration::get('PS_MAINTENANCE_IP')) {
             $maintenance_ips = implode(',', array_filter(array_map('ip2long', array_map('trim', explode(',', $maintenance_ips))), '\strlen'));
