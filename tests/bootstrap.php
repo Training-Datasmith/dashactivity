@@ -1,6 +1,7 @@
 <?php
 
 error_reporting(E_ALL);
+date_default_timezone_set('UTC');
 
 set_error_handler(function ($severity, $message, $file, $line) {
     if (!(error_reporting() & $severity)) {
@@ -34,6 +35,8 @@ try {
 }
 
 $pdoSlave = new PDO($dsn, $user, $pass, array(PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION));
+$pdoMaster->exec("SET time_zone = '+00:00'");
+$pdoSlave->exec("SET time_zone = '+00:00'");
 
 $schema = file_get_contents($root . '/tests/schema.sql');
 foreach (array_filter(array_map('trim', explode(';', $schema))) as $statement) {

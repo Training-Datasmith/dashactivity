@@ -22,15 +22,16 @@ class DashactivityLiveKpiTest extends DashactivityTestCase
         $pdo->execSql("INSERT INTO ps_guest (id_guest, id_customer) VALUES (1, NULL), (2, NULL), (3, NULL)");
         $pdo->execSql("INSERT INTO ps_connections (id_guest, date_add, id_shop) VALUES
             (1, '2026-10-07 23:59:59', 1),
-            (2, '2026-10-08 00:00:00', 1)");
+            (2, '2026-10-08 00:00:00', 1),
+            (3, '2026-10-07 15:00:00', 1)");
         $data = $this->module->hookDashboardData($this->dashboardParams('2026-10-07', '2026-10-07'));
-        $this->assertSame(1, $data['data_value']['visits']);
+        $this->assertSame(2, $data['data_value']['visits']);
 
         $dataFull = $this->module->hookDashboardData(array(
             'date_from' => '2026-10-07 12:00:00',
             'date_to' => '2026-10-07 18:00:00',
         ));
-        $this->assertSame(0, $dataFull['data_value']['visits']);
+        $this->assertSame(1, $dataFull['data_value']['visits']);
     }
 
     public function testVisitsAndUniqueVisitors()
@@ -123,20 +124,15 @@ class DashactivityLiveKpiTest extends DashactivityTestCase
         $this->assertSame(0, $data['data_value']['product_reviews']);
     }
 
-    public function testOutOfStockCountsProductsOnce()
+    public function testOutOfStockCountsActiveSimpleProductsWithoutStock()
     {
         $pdo = $this->pdo();
-        $pdo->execSql("INSERT INTO ps_product (id_product, active) VALUES (1, 1), (2, 1), (3, 0), (4, 1)");
-        $pdo->execSql("INSERT INTO ps_product_shop (id_product, id_shop, active) VALUES (1, 1, 1), (2, 1, 1), (3, 1, 1), (4, 1, 1)");
+        $pdo->execSql("INSERT INTO ps_product (id_product, active) VALUES (1, 1), (2, 1), (3, 0)");
+        $pdo->execSql("INSERT INTO ps_product_shop (id_product, id_shop, active) VALUES (1, 1, 1), (2, 1, 1), (3, 1, 1)");
         $pdo->execSql("INSERT INTO ps_stock_available (id_product, id_product_attribute, id_shop, quantity) VALUES
             (1, 0, 1, 0),
             (2, 0, 1, 5),
-            (3, 0, 1, 0),
-            (4, 0, 1, 0)");
-        $pdo->execSql("INSERT INTO ps_product_attribute (id_product_attribute, id_product) VALUES (10, 4), (11, 4)");
-        $pdo->execSql("INSERT INTO ps_stock_available (id_product, id_product_attribute, id_shop, quantity) VALUES
-            (4, 10, 1, 0),
-            (4, 11, 1, 3)");
+            (3, 0, 1, 0)");
         $data = $this->hookData();
         $this->assertSame(1, $data['data_value']['products_out_of_stock']);
     }

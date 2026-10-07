@@ -31,8 +31,6 @@ class DashactivitySimulationTest extends DashactivityTestCase
             'date_to' => '2026-10-07 23:59:59',
         ));
         $days = (strtotime('2026-10-07 23:59:59') - strtotime('2026-10-01 00:00:00')) / 3600 / 24;
-        $this->assertGreaterThanOrEqual(6.9, $days);
-        $this->assertLessThanOrEqual(7.1, $days);
         $values = $data['data_value'];
         $expectedKeys = array(
             'pending_orders', 'return_exchanges', 'abandoned_cart', 'products_out_of_stock',

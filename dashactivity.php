@@ -207,14 +207,12 @@ class dashactivity extends Module
         );
 
         $products_out_of_stock = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue('
-			SELECT COUNT(*)
+			SELECT SUM(IF(IFNULL(stock.quantity, 0) > 0, 0, 1))
 			FROM `' . _DB_PREFIX_ . 'product` p
 			' . Shop::addSqlAssociation('product', 'p') . '
-			WHERE p.active = 1 AND product_shop.active = 1
-			AND NOT EXISTS (
-				SELECT 1 FROM `' . _DB_PREFIX_ . 'stock_available` sa
-				WHERE sa.id_product = p.id_product AND sa.id_shop = 1 AND sa.quantity > 0
-			)'
+			LEFT JOIN `' . _DB_PREFIX_ . 'product_attribute` pa ON p.id_product = pa.id_product
+			' . Product::sqlStock('p', 'pa') . '
+			WHERE p.active = 1'
         );
 
         $new_messages = AdminStatsController::getPendingMessages();
@@ -291,9 +289,8 @@ class dashactivity extends Module
         $referers = $this->getReferer($date_from, $date_to);
         $return = ['chart_type' => 'pie_chart_trends', 'data' => []];
         $i = 0;
-        $colorCount = count(self::$colors);
         foreach ($referers as $referer_name => $n) {
-            $return['data'][] = ['key' => $referer_name, 'y' => $n, 'color' => self::$colors[$i++ % $colorCount]];
+            $return['data'][] = ['key' => $referer_name, 'y' => $n, 'color' => self::$colors[$i++]];
         }
 
         return $return;
@@ -304,9 +301,8 @@ class dashactivity extends Module
         $referrers = $this->getReferer($date_from, $date_to, 3);
         $traffic_sources = [];
         $i = 0;
-        $colorCount = count(self::$colors);
         foreach ($referrers as $referrer_name => $n) {
-            $traffic_sources['<i class="icon-circle" style="color:' . self::$colors[$i++ % $colorCount] . '"></i> ' . $referrer_name] = $n;
+            $traffic_sources['<i class="icon-circle" style="color:' . self::$colors[$i++] . '"></i> ' . $referrer_name] = $n;
         }
 
         return $traffic_sources;
@@ -317,33 +313,31 @@ class dashactivity extends Module
         $direct_link = $this->trans('Direct link', [], 'Admin.Orderscustomers.Notification');
         $websites = [$direct_link => 0];
 
-        $result = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->ExecuteS('
-            SELECT http_referer
+        $result = Db::getInstance()->ExecuteS('
+            SELECT http_referer, COUNT(*) AS n
             FROM ' . _DB_PREFIX_ . 'connections
             WHERE date_add BETWEEN "' . pSQL($date_from) . '" AND "' . pSQL($date_to) . '"
             ' . Shop::addSqlRestriction() . '
+            GROUP BY http_referer
         ');
         if (is_array($result)) {
             foreach ($result as $row) {
                 if (!isset($row['http_referer']) || $row['http_referer'] === '' || $row['http_referer'] === null) {
-                    ++$websites[$direct_link];
+                    $websites[$direct_link] += (int) $row['n'];
                 } else {
                     $host = parse_url($row['http_referer'], PHP_URL_HOST);
                     if ($host === null || $host === false || $host === '') {
-                        ++$websites[$direct_link];
+                        $websites[$direct_link] += (int) $row['n'];
                     } else {
                         $website = preg_replace('/^www\./', '', $host);
                         if (!isset($websites[$website])) {
-                            $websites[$website] = 1;
+                            $websites[$website] = (int) $row['n'];
                         } else {
-                            ++$websites[$website];
+                            $websites[$website] += (int) $row['n'];
                         }
                     }
                 }
             }
-        }
-        if ($websites[$direct_link] === 0) {
-            unset($websites[$direct_link]);
         }
         arsort($websites);
         if ($limit > 0) {
