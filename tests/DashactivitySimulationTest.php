@@ -11,8 +11,17 @@ class DashactivitySimulationTest extends DashactivityTestCase
 
     public function testSimulationDoesNotQueryTheDatabase()
     {
-        $this->hookData();
-        $this->assertTrue(true);
+        $data = $this->hookData();
+        $expectedKeys = array(
+            'pending_orders', 'return_exchanges', 'abandoned_cart', 'products_out_of_stock',
+            'new_messages', 'product_reviews', 'new_customers', 'online_visitor',
+            'active_shopping_cart', 'new_registrations', 'total_suscribers', 'visits', 'unique_visitors',
+        );
+        $this->assertSame($expectedKeys, array_keys($data['data_value']));
+        $this->assertArrayHasKey('orders_trends', $data['data_trends']);
+        $this->assertArrayHasKey('dash_traffic_source', $data['data_list_small']);
+        $this->assertArrayHasKey('dash_trends_chart1', $data['data_chart']);
+        $this->assertSame('pie_chart_trends', $data['data_chart']['dash_trends_chart1']['chart_type']);
     }
 
     public function testSimulationPayloadShapeAndRanges()

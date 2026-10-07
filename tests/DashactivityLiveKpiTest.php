@@ -71,14 +71,17 @@ class DashactivityLiveKpiTest extends DashactivityTestCase
     {
         $pdo = $this->pdo();
         $pdo->execSql("INSERT INTO ps_cart (id_cart, date_upd, id_shop) VALUES
-            (1, DATE_SUB(NOW(), INTERVAL 30 HOUR), 1),
             (2, DATE_SUB(NOW(), INTERVAL 30 MINUTE), 1),
             (3, DATE_SUB(NOW(), INTERVAL 10 HOUR), 1),
-            (4, DATE_SUB(NOW(), INTERVAL 60 HOUR), 1),
-            (5, DATE_SUB(NOW(), INTERVAL 30 HOUR), 1)");
-        $pdo->execSql("INSERT INTO ps_orders (id_order, id_cart, current_state, id_shop) VALUES (1, 5, 1, 1)");
-        $data = $this->hookData();
-        $this->assertSame(1, $data['data_value']['abandoned_cart']);
+            (4, DATE_SUB(NOW(), INTERVAL 60 HOUR), 1)");
+        $this->assertSame(0, $this->hookData()['data_value']['abandoned_cart']);
+
+        $pdo->execSql("INSERT INTO ps_cart (id_cart, date_upd, id_shop) VALUES
+            (1, DATE_SUB(NOW(), INTERVAL 30 HOUR), 1)");
+        $this->assertSame(1, $this->hookData()['data_value']['abandoned_cart']);
+
+        $pdo->execSql("INSERT INTO ps_orders (id_order, id_cart, current_state, id_shop) VALUES (1, 1, 1, 1)");
+        $this->assertSame(0, $this->hookData()['data_value']['abandoned_cart']);
     }
 
     public function testActiveCartUsesMinutes()
