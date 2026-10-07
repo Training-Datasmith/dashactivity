@@ -13,7 +13,11 @@
     "php": ">=5.4"
   },
   "require-dev": {
+    "phpunit/phpunit": "4.8.36",
     "prestashop/php-dev-tools": "^3.4"
+  },
+  "scripts": {
+    "test": "sh tests/run-suite.sh"
   },
   "config": {
     "preferred-install": "dist",

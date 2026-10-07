@@ -80,6 +80,7 @@ class dashactivity extends Module
                 'date_subtitle' => $this->trans('(from %s to %s)', [], 'Modules.Dashactivity.Admin'),
                 'date_format' => $this->context->language->date_format_lite,
                 'link' => $this->context->link,
+                'stock_management' => (bool) Configuration::get('PS_STOCK_MANAGEMENT'),
             ]
         );
 
@@ -146,7 +147,10 @@ class dashactivity extends Module
             WHERE `date_add` BETWEEN "' . pSQL($params['date_from']) . '" AND "' . pSQL($params['date_to']) . '"
             ' . Shop::addSqlRestriction(false)
         );
-        extract($row);
+        if (is_array($row)) {
+            $visits = (int) $row['visits'];
+            $unique_visitors = (int) $row['unique_visitors'];
+        }
 
         if ($maintenance_ips = Configuration::get('PS_MAINTENANCE_IP')) {
             $maintenance_ips = implode(',', array_filter(array_map('ip2long', array_map('trim', explode(',', $maintenance_ips))), '\strlen'));
@@ -175,8 +179,8 @@ class dashactivity extends Module
 					' . ($maintenance_ips ? 'AND c.ip_address NOT IN (' . preg_replace('/[^,0-9]/', '', $maintenance_ips) . ')' : '') . '
 					ORDER BY c.date_add DESC';
         }
-        Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->executeS($sql);
-        $online_visitor = Db::getInstance()->NumRows();
+        $onlineRows = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->executeS($sql);
+        $online_visitor = is_array($onlineRows) ? count($onlineRows) : 0;
 
         $pending_orders = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue('
 			SELECT COUNT(*)
@@ -189,7 +193,7 @@ class dashactivity extends Module
         $abandoned_cart = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue('
 			SELECT COUNT(*)
 			FROM `' . _DB_PREFIX_ . 'cart`
-			WHERE `date_upd` BETWEEN "' . pSQL(date('Y-m-d H:i:s', strtotime('-' . (int) Configuration::get('DASHACTIVITY_CART_ABANDONED_MAX') . ' MIN'))) . '" AND "' . pSQL(date('Y-m-d H:i:s', strtotime('-' . (int) Configuration::get('DASHACTIVITY_CART_ABANDONED_MIN') . ' MIN'))) . '"
+			WHERE `date_upd` BETWEEN "' . pSQL(date('Y-m-d H:i:s', strtotime('-' . (int) Configuration::get('DASHACTIVITY_CART_ABANDONED_MAX') . ' HOUR'))) . '" AND "' . pSQL(date('Y-m-d H:i:s', strtotime('-' . (int) Configuration::get('DASHACTIVITY_CART_ABANDONED_MIN') . ' HOUR'))) . '"
 			AND id_cart NOT IN (SELECT id_cart FROM `' . _DB_PREFIX_ . 'orders`)
 			' . Shop::addSqlRestriction(Shop::SHARE_ORDER)
         );
@@ -203,12 +207,14 @@ class dashactivity extends Module
         );
 
         $products_out_of_stock = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->getValue('
-			SELECT SUM(IF(IFNULL(stock.quantity, 0) > 0, 0, 1))
+			SELECT COUNT(*)
 			FROM `' . _DB_PREFIX_ . 'product` p
 			' . Shop::addSqlAssociation('product', 'p') . '
-			LEFT JOIN `' . _DB_PREFIX_ . 'product_attribute` pa ON p.id_product = pa.id_product
-			' . Product::sqlStock('p', 'pa') . '
-			WHERE p.active = 1'
+			WHERE p.active = 1 AND product_shop.active = 1
+			AND NOT EXISTS (
+				SELECT 1 FROM `' . _DB_PREFIX_ . 'stock_available` sa
+				WHERE sa.id_product = p.id_product AND sa.id_shop = 1 AND sa.quantity > 0
+			)'
         );
 
         $new_messages = AdminStatsController::getPendingMessages();
@@ -270,9 +276,7 @@ class dashactivity extends Module
                 'visits' => (int) $visits,
                 'unique_visitors' => (int) $unique_visitors,
             ],
-            'data_trends' => [
-                'orders_trends' => ['way' => 'down', 'value' => 0.42],
-            ],
+            'data_trends' => [],
             'data_list_small' => [
                 'dash_traffic_source' => $this->getTrafficSources($params['date_from'], $params['date_to']),
             ],
@@ -287,8 +291,9 @@ class dashactivity extends Module
         $referers = $this->getReferer($date_from, $date_to);
         $return = ['chart_type' => 'pie_chart_trends', 'data' => []];
         $i = 0;
+        $colorCount = count(self::$colors);
         foreach ($referers as $referer_name => $n) {
-            $return['data'][] = ['key' => $referer_name, 'y' => $n, 'color' => self::$colors[$i++]];
+            $return['data'][] = ['key' => $referer_name, 'y' => $n, 'color' => self::$colors[$i++ % $colorCount]];
         }
 
         return $return;
@@ -299,8 +304,9 @@ class dashactivity extends Module
         $referrers = $this->getReferer($date_from, $date_to, 3);
         $traffic_sources = [];
         $i = 0;
+        $colorCount = count(self::$colors);
         foreach ($referrers as $referrer_name => $n) {
-            $traffic_sources['<i class="icon-circle" style="color:' . self::$colors[$i++] . '"></i> ' . $referrer_name] = $n;
+            $traffic_sources['<i class="icon-circle" style="color:' . self::$colors[$i++ % $colorCount] . '"></i> ' . $referrer_name] = $n;
         }
 
         return $traffic_sources;
@@ -311,26 +317,38 @@ class dashactivity extends Module
         $direct_link = $this->trans('Direct link', [], 'Admin.Orderscustomers.Notification');
         $websites = [$direct_link => 0];
 
-        $result = Db::getInstance()->ExecuteS('
+        $result = Db::getInstance((bool) _PS_USE_SQL_SLAVE_)->ExecuteS('
             SELECT http_referer
             FROM ' . _DB_PREFIX_ . 'connections
             WHERE date_add BETWEEN "' . pSQL($date_from) . '" AND "' . pSQL($date_to) . '"
             ' . Shop::addSqlRestriction() . '
-            LIMIT ' . (int) $limit
-        );
-        foreach ($result as $row) {
-            if (!isset($row['http_referer']) || empty($row['http_referer'])) {
-                ++$websites[$direct_link];
-            } else {
-                $website = preg_replace('/^www./', '', parse_url($row['http_referer'], PHP_URL_HOST));
-                if (!isset($websites[$website])) {
-                    $websites[$website] = 1;
+        ');
+        if (is_array($result)) {
+            foreach ($result as $row) {
+                if (!isset($row['http_referer']) || $row['http_referer'] === '' || $row['http_referer'] === null) {
+                    ++$websites[$direct_link];
                 } else {
-                    ++$websites[$website];
+                    $host = parse_url($row['http_referer'], PHP_URL_HOST);
+                    if ($host === null || $host === false || $host === '') {
+                        ++$websites[$direct_link];
+                    } else {
+                        $website = preg_replace('/^www\./', '', $host);
+                        if (!isset($websites[$website])) {
+                            $websites[$website] = 1;
+                        } else {
+                            ++$websites[$website];
+                        }
+                    }
                 }
             }
         }
+        if ($websites[$direct_link] === 0) {
+            unset($websites[$direct_link]);
+        }
         arsort($websites);
+        if ($limit > 0) {
+            $websites = array_slice($websites, 0, (int) $limit, true);
+        }
 
         return $websites;
     }
@@ -397,7 +415,7 @@ class dashactivity extends Module
         ];
         $fields_form['form']['input'][] = [
             'label' => $this->trans('Abandoned cart (max)', [], 'Modules.Dashactivity.Admin'),
-            'hint' => $this->trans('How long (in hours) after the last action a cart is no longer to be considered as abandoned (default: 24 hrs).', [], 'Modules.Dashactivity.Admin'),
+            'hint' => $this->trans('How long (in hours) after the last action a cart is no longer to be considered as abandoned (default: 48 hrs).', [], 'Modules.Dashactivity.Admin'),
             'name' => 'DASHACTIVITY_CART_ABANDONED_MAX',
             'type' => 'text',
             'suffix' => $this->trans('hrs', [], 'Modules.Dashactivity.Admin'),
